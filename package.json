@@ -116,6 +116,7 @@
     "typescript-eslint": "^8.12.2"
   },
   "resolutions": {
+    "@basis-theory/basis-theory-js/axios": "1.21.0",
     "@types/react": "^18.2.44"
   },
   "peerDependencies": {

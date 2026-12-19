@@ -12,11 +12,17 @@ require("dotenv").config({ path: path.join(__dirname, ".env") });
 // outside the React Native app so the private API key never crosses the mobile
 // or native bridge boundary.
 var app = express();
+app.disable("x-powered-by");
 
 const port = 3333;
 
 app.use(bodyParser.json());
 app.use(cors());
+
+const errorStatus = (error) => {
+  const status = error?.status;
+  return Number.isInteger(status) && status >= 400 && status < 600 ? status : 500;
+};
 
 let bt;
 (async () => {
@@ -77,8 +83,7 @@ app.post("/3ds/authenticate", async (req, res) => {
   } catch (e) {
     // SDK errors normally include HTTP metadata, but configuration/network
     // failures may not. Always return a valid response to the mobile client.
-    const status = Number.isInteger(e?.status) ? e.status : 500;
-    res.status(status).send(e?.data ?? { message: e?.message ?? "Authentication failed" });
+    res.status(errorStatus(e)).json({ message: "Authentication failed" });
   }
 });
 
@@ -92,8 +97,7 @@ app.post("/3ds/get-result", async (req, res) => {
       ...response,
     });
   } catch (e) {
-    const status = Number.isInteger(e?.status) ? e.status : 500;
-    res.status(status).send(e?.data ?? { message: e?.message ?? "Result lookup failed" });
+    res.status(errorStatus(e)).json({ message: "Result lookup failed" });
   }
 });
 

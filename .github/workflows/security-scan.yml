@@ -1,53 +1,64 @@
 name: Security Scan
 
 on:
-  pull_request:
-    branches: [master]
   schedule:
-    - cron: '0 12 * * 1' # 12pm UTC every Monday
+    - cron: "0 12 * * 1" # 12pm UTC every Monday
   workflow_dispatch:
 
 jobs:
+  semgrep:
+    name: Semgrep code and dependency scan
+    permissions:
+      contents: read
+    uses: Basis-Theory/public-security-workflows/.github/workflows/pr-check.yml@5ed0b93ddbaddc05345ba5e4b66815b6dc68c2ca
+    secrets:
+      SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
+
   scan-code:
+    name: SAST scan (Snyk)
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
       - name: Snyk code scan
-        uses: snyk/actions/node@master
-        if: always()
+        uses: snyk/actions/node@11b673cfb4b0dc0d860a1323caa199d54950dcce
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_API_KEY }}
         with:
           command: code test --all-sub-projects --severity-threshold=medium
 
+  scan-deps:
+    name: SCA scan (Snyk)
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
       - name: Snyk dependency scan
-        uses: snyk/actions/node@master
-        if: always()
+        uses: snyk/actions/node@11b673cfb4b0dc0d860a1323caa199d54950dcce
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_API_KEY }}
         with:
           args: --all-sub-projects --severity-threshold=high
 
-      - name: Slack Alert on Failure
-        if: failure()
-        id: slack
-        uses: slackapi/slack-github-action@v1.27.0
+  notify-security-failure:
+    needs: [semgrep, scan-code, scan-deps]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Notify security channel
+        uses: slackapi/slack-github-action@37ebaef184d7626c5f204ab8d3baff4262dd30f0 # v1.27.0
         with:
-          channel-id: ${{ vars.SLACK_DUCKBOT_SECURITY_SCAN_ALERT_CHANNEL_ID}}
+          channel-id: ${{ vars.SLACK_DUCKBOT_SECURITY_SCAN_ALERT_CHANNEL_ID }}
           payload: |
             {
-              "text": "Security Scan Failed"
-              "blocks": [
-                {
-                  "type": "section",
-                  "text": {
-                    "type": "mrkdwn",
-                    "text": "GitHub Action build result: ${{ job.status }}\nhttps://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-                  }
-                }
-              ]
+              "text": "React Native 3DS security scan failed. ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             }
         env:
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_DUCKBOT_API_KEY }}
